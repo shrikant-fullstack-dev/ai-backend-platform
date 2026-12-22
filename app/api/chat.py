@@ -44,11 +44,15 @@ async def stream_chat(request: ChatRequest) -> StreamingResponse:
         logger.exception("Could not initialize chat provider")
         raise HTTPException(status_code=503, detail="Chat provider is unavailable") from exc
 
+    async def provider_events() -> AsyncIterator[str]:
+        async for chunk in model.astream(request.input):
+            if text := chunk.text:
+                yield f"data: {json.dumps({'response': text})}\n\n"
+
+    events = provider_events()
     try:
-        chunks = model.astream(request.input)
-        first_chunk = await chunks.__anext__()
-    except StopAsyncIteration:
-        first_chunk = None
+        # Prepare the first visible event before StreamingResponse commits HTTP 200.
+        first_event = await anext(events, None)
     except Exception as exc:
         logger.exception("Chat provider failed before streaming started")
         raise HTTPException(
@@ -57,11 +61,12 @@ async def stream_chat(request: ChatRequest) -> StreamingResponse:
         ) from exc
 
     async def response_events() -> AsyncIterator[str]:
-        if first_chunk is not None:
-            yield f"data: {json.dumps({'response': first_chunk.text})}\n\n"
+        if first_event is None:
+            return
+        yield first_event
         try:
-            async for chunk in chunks:
-                yield f"data: {json.dumps({'response': chunk.text})}\n\n"
+            async for event in events:
+                yield event
         except Exception:
             logger.exception("Chat provider failed during streaming")
             yield (

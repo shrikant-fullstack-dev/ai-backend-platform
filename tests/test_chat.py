@@ -1,9 +1,12 @@
+import asyncio
 from unittest.mock import AsyncMock, patch
 
+import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from langchain_core.messages import AIMessage, AIMessageChunk
 
+from app.api.chat import ChatRequest, stream_chat
 from app.main import app
 
 client = TestClient(app)
@@ -32,7 +35,7 @@ def test_chat():
     assert response.json() == {"response": "Hi!"}
 
 
-def test_stream_chat_returns_incremental_sse_chunks():
+def test_stream_chat_returns_sse_chunks():
     class Model:
         async def astream(self, prompt):
             assert prompt == "Hello!"
@@ -50,6 +53,30 @@ def test_stream_chat_returns_incremental_sse_chunks():
     )
 
 
+def test_stream_chat_sends_first_event_before_reading_next_chunk():
+    bodies = []
+
+    async def send(message):
+        if message["type"] == "http.response.body" and message["body"]:
+            assert message["more_body"]
+            bodies.append(message["body"])
+
+    class Model:
+        async def astream(self, prompt):
+            yield AIMessageChunk(content="Hel")
+            assert bodies == [b'data: {"response": "Hel"}\n\n']
+            yield AIMessageChunk(content="lo!")
+
+    async def run():
+        response = await stream_chat(ChatRequest(input="Hello!"))
+        await response.stream_response(send)
+
+    with patch("app.api.chat.get_chat_model", return_value=Model()):
+        asyncio.run(run())
+
+    assert bodies == [b'data: {"response": "Hel"}\n\n', b'data: {"response": "lo!"}\n\n']
+
+
 def test_stream_chat_reports_provider_failure_before_streaming():
     with patch(
         "app.api.chat.get_chat_model",
@@ -61,12 +88,13 @@ def test_stream_chat_reports_provider_failure_before_streaming():
     assert response.json() == {"detail": "Provider is unavailable"}
 
 
-def test_stream_chat_reports_failure_before_first_chunk():
+@pytest.mark.parametrize("empty_chunk", [False, True])
+def test_stream_chat_reports_failure_before_first_text(empty_chunk):
     class Model:
         async def astream(self, prompt):
-            if prompt == "Hello!":
-                raise RuntimeError("provider details")
-            yield AIMessageChunk(content="unreachable")
+            if empty_chunk:
+                yield AIMessageChunk(content="")
+            raise RuntimeError("provider details")
 
     with patch("app.api.chat.get_chat_model", return_value=Model()):
         response = client.post("/api/v1/chat/stream", json={"input": "Hello!"})
