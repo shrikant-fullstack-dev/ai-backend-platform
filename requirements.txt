@@ -36,6 +36,8 @@ opentelemetry-api==1.46.1
 ormsgpack==1.13.1
 packaging==26.4
 pluggy==1.7.0
+pgvector==0.4.2
+psycopg[binary]==3.3.2
 pyasn1_modules==0.4.2
 pyasn1==0.6.5
 pycparser==3.12

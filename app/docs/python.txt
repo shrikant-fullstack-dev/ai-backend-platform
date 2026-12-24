@@ -1,3 +1,16 @@
-Python is a high-level programming language.
-Python supports asynchronous programming.
-FastAPI is a Python web framework.
+Python is a high-level, general-purpose programming language known for readable code and a simple syntax. Guido van Rossum created it, and it was released in 1991. [w3schools](https://www.w3schools.com/python/python_intro.asp)
+
+## Key characteristics
+- **Interpreted:** The source code runs directly, without a separate compile step, unlike Java. [britannica](https://www.britannica.com/technology/Python-computer-language)
+- It supports several programming paradigms, with an emphasis on object-oriented programming and dynamic typing. [en.wikipedia](https://en.wikipedia.org/wiki/Python_(programming_language))
+- It uses significant indentation to structure code, which keeps it readable. It has an extensive "batteries-included" standard library and garbage collection. [en.wikipedia](https://en.wikipedia.org/wiki/Python_(programming_language))
+- It is open source under an OSI-approved license, so it is free to use and distribute, including commercially. [python](https://www.python.org/about/)
+
+## What it's used for
+Python is widely used in web development, software development, task automation, data science, and machine learning. The Python Package Index (PyPI) hosts thousands of third-party modules that extend what it can do. The Python Software Foundation promotes and supports the language and its community. [python](https://www.python.org/about/)
+
+A minimal example looks like this:
+
+```python
+print("Hello, world!")
+```
