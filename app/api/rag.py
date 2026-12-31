@@ -12,10 +12,11 @@ from dotenv import load_dotenv
 from fastapi import APIRouter, HTTPException
 from langchain_core.documents import Document
 from langchain_google_genai import GoogleGenerativeAIEmbeddings
+from langchain_google_genai._common import GoogleGenerativeAIError
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from pgvector import Vector
 from pgvector.psycopg import register_vector
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 load_dotenv()
 
@@ -23,11 +24,20 @@ router = APIRouter(prefix="/api/v1/rag", tags=["RAG"])
 SAMPLE_DOCUMENT = Path(__file__).resolve().parents[1] / "docs" / "python.txt"
 TABLE = "rag_chunks"
 EMBEDDING_DIMENSIONS = 3072
+MIN_RELEVANCE_SCORE = 0.55
 
 
 class RetrievalRequest(BaseModel):
     query: str = Field(min_length=1, max_length=4000)
     top_k: int = Field(default=5, ge=1, le=20)
+
+    @field_validator("query")
+    @classmethod
+    def query_must_not_be_blank(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("query must not be blank")
+        return value
 
 
 class RetrievedChunk(BaseModel):
@@ -111,9 +121,11 @@ def retrieve_chunks(query: str, top_k: int = 5) -> list[RetrievedChunk]:
             f"""SELECT content, source, chunk_index,
                        1 - (embedding <=> %s) AS score
                 FROM {TABLE}
+                WHERE 1 - (embedding <=> %s) >= %s
                 ORDER BY embedding <=> %s
                 LIMIT %s""",
-            (Vector(vector), Vector(vector), top_k),
+            (Vector(vector), Vector(vector), MIN_RELEVANCE_SCORE,
+             Vector(vector), top_k),
         ).fetchall()
     return [
         RetrievedChunk(text=row[0], source=row[1], chunk_index=row[2], score=float(row[3]))
@@ -125,7 +137,7 @@ def retrieve_chunks(query: str, top_k: int = 5) -> list[RetrievedChunk]:
 def retrieve(request: RetrievalRequest) -> list[RetrievedChunk]:
     try:
         return retrieve_chunks(request.query, request.top_k)
-    except (RuntimeError, psycopg.Error) as exc:
+    except (RuntimeError, psycopg.Error, GoogleGenerativeAIError) as exc:
         raise HTTPException(status_code=503, detail="RAG storage or embedding service is unavailable") from exc
 
 

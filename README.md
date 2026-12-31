@@ -33,6 +33,31 @@ curl -X POST http://127.0.0.1:8000/api/v1/rag/retrieve \
 
 The response contains chunk text, source path, chunk index, and cosine similarity score.
 
+Run the RAG unit checks with:
+
+```bash
+python -m pytest -q
+```
+
+After restarting the PostgreSQL service, run the live persistence and retrieval
+checks (requires the database and Gemini API key configured in `.env`):
+
+```bash
+docker compose restart db
+```
+
+In PowerShell, run the live persistence and retrieval checks (requires the
+database and Gemini API key configured in `.env`):
+
+```powershell
+$env:RUN_RAG_INTEGRATION = "1"
+.\.venv\Scripts\python.exe -m pytest -q tests/test_rag_integration.py
+```
+
+The integration checks verify persisted vector dimensions and source metadata,
+retrieve the existing Python document, and confirm that a query below the
+relevance threshold returns an empty list.
+
 ## Stream chat responses
 
 Send a JSON request to `POST /api/v1/chat/stream` to receive server-sent events.
